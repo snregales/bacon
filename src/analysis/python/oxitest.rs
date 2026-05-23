@@ -48,9 +48,11 @@ fn extract_raw(tline: &TLine) -> String {
 }
 
 /// Classify a raw line and return (label, test_name) if it matches an outcome label.
+///
+/// Matches both TTY labels (`FAIL `, `WARN `, `TIME `) and CI labels (`FAILED`, `TIMEOUT`).
 fn recognize_outcome(raw: &str) -> Option<(&str, &str)> {
     regex_captures!(
-        r"^\s+(FAIL|ERROR|WARN|XPASS|TIME\S*)\s+(\S+)",
+        r"^\s*(FAIL\S*|ERROR|WARN\S*|XPASS|TIME\S*)\s+(\S+)",
         raw,
     )
     .map(|(_, label, name)| (label, name))
@@ -68,16 +70,16 @@ pub fn build_report(cmd_lines: &[CommandOutputLine]) -> Report {
             continue;
         }
 
-        // Outcome label: FAIL, ERROR, WARN, XPASS, TIMEOUT
+        // Outcome label: FAIL/FAILED, ERROR, WARN/WARNED, XPASS, TIME/TIMEOUT
         if let Some((label, name)) = recognize_outcome(&raw) {
             match label {
-                "FAIL" | "XPASS" => {
+                _ if label.starts_with("FAIL") || label == "XPASS" => {
                     items.push_failure_title(burp::failure_line(name));
                 }
                 "ERROR" => {
                     items.push_error_title(burp::error_line(name));
                 }
-                "WARN" => {
+                _ if label.starts_with("WARN") => {
                     items.start_item(Kind::Warning);
                     items.push_line(
                         LineType::Title(Kind::Warning),
